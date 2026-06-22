@@ -8,7 +8,7 @@ const nextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: "frame-ancestors 'self' https://*.myikas.com https://*.ikas.com http://localhost:*;",
+            value: "frame-ancestors 'self' https://*.myikas.com https://*.ikas.com https://*.ikas.shop http://localhost:*;",
           },
           {
             key: 'X-Frame-Options',

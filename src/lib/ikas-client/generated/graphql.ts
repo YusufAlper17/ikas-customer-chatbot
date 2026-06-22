@@ -1,8 +1,32 @@
 import { BaseGraphQLAPIClient, BaseGraphQLAPIClientOptions, APIResult } from '@ikas/admin-api-client';
 
-export type OrderStatusEnum = string;
-export type OrderPaymentStatusEnum = string;
-export type OrderPackageStatusEnum = string;
+export enum SalesChannelTypeEnum {
+  ADMIN = "ADMIN",
+  APP = "APP",
+  B2B_STOREFRONT = "B2B_STOREFRONT",
+  FACEBOOK = "FACEBOOK",
+  GOOGLE = "GOOGLE",
+  POS = "POS",
+  STOREFRONT = "STOREFRONT",
+  STOREFRONT_APP = "STOREFRONT_APP"
+}
+
+export enum StorefrontJSScriptContentTypeEnum {
+  FILE = "FILE",
+  SCRIPT = "SCRIPT"
+}
+
+export type CampaignTypeEnum = string;
+export type StorefrontTypeEnum = SalesChannelTypeEnum;
+
+export type CreateStorefrontJSScriptInput = {
+  contentType: StorefrontJSScriptContentTypeEnum;
+  fileName?: string;
+  isHighPriority?: boolean;
+  name: string;
+  scriptContent: string;
+  storefrontId: string;
+}
 
 export type PaginationInput = {
   limit?: number;
@@ -14,6 +38,16 @@ export type StringFilterInput = {
   in?: Array<string>;
   ne?: string;
   nin?: Array<string>;
+}
+
+export type UpdateStorefrontJSScriptInput = {
+  contentType?: StorefrontJSScriptContentTypeEnum;
+  fileName?: string;
+  id: string;
+  isHighPriority?: boolean;
+  name?: string;
+  scriptContent?: string;
+  storefrontId?: string;
 }
 
 export type GetMerchantQueryVariables = {}
@@ -39,6 +73,46 @@ export interface GetAuthorizedAppQuery {
   getAuthorizedApp: GetAuthorizedAppQueryData;
 }
 
+export type GetSalesChannelQueryVariables = {}
+
+export type GetSalesChannelQueryData = {
+  id: string;
+  name: string;
+  type: SalesChannelTypeEnum;
+}
+
+export interface GetSalesChannelQuery {
+  getSalesChannel: GetSalesChannelQueryData;
+}
+
+export type ListStorefrontQueryVariables = {}
+
+export type ListStorefrontQueryData = Array<{
+  id: string;
+  name: string;
+  type: StorefrontTypeEnum;
+  salesChannelId: string;
+  domains?: Array<{
+  name: string;
+}>;
+}>
+
+export interface ListStorefrontQuery {
+  listStorefront: ListStorefrontQueryData;
+}
+
+export type ListSalesChannelQueryVariables = {}
+
+export type ListSalesChannelQueryData = Array<{
+  id: string;
+  name: string;
+  type: SalesChannelTypeEnum;
+}>
+
+export interface ListSalesChannelQuery {
+  listSalesChannel: ListSalesChannelQueryData;
+}
+
 export type ListProductBrandQueryVariables = {
   search?: string;
 }
@@ -54,79 +128,6 @@ export type ListProductBrandQueryData = Array<{
 
 export interface ListProductBrandQuery {
   listProductBrand: ListProductBrandQueryData;
-}
-
-export type ListOrderQueryVariables = {
-  id?: StringFilterInput;
-}
-
-export type ListOrderQueryData = {
-  data: Array<{
-  id: string;
-  orderNumber?: string;
-  orderedAt?: number;
-  status: OrderStatusEnum;
-  orderPaymentStatus?: OrderPaymentStatusEnum;
-  orderPackageStatus?: OrderPackageStatusEnum;
-  totalFinalPrice: number;
-  currencyCode: string;
-  customer?: {
-  id?: string;
-  firstName?: string;
-  lastName?: string;
-  email?: string;
-  phone?: string;
-  fullName?: string;
-};
-  billingAddress?: {
-  firstName: string;
-  lastName: string;
-  phone?: string;
-  addressLine1: string;
-  addressLine2?: string;
-  city: {
-  name: string;
-};
-  state?: {
-  name?: string;
-};
-  country: {
-  name: string;
-};
-  postalCode?: string;
-};
-  shippingAddress?: {
-  firstName: string;
-  lastName: string;
-  phone?: string;
-  addressLine1: string;
-  addressLine2?: string;
-  city: {
-  name: string;
-};
-  state?: {
-  name?: string;
-};
-  country: {
-  name: string;
-};
-  postalCode?: string;
-};
-  orderLineItems: Array<{
-  id: string;
-  quantity: number;
-  finalPrice?: number;
-  variant: {
-  id?: string;
-  name: string;
-  sku?: string;
-};
-}>;
-}>;
-}
-
-export interface ListOrderQuery {
-  listOrder: ListOrderQueryData;
 }
 
 export type ListProductQueryVariables = {
@@ -251,6 +252,81 @@ export interface ListCustomerQuery {
   listCustomer: ListCustomerQueryData;
 }
 
+export type ListCampaignQueryVariables = {
+  pagination?: PaginationInput;
+  includeDeleted?: boolean;
+}
+
+export type ListCampaignQueryData = {
+  count: number;
+  data: Array<{
+  id: string;
+  title: string;
+  type: CampaignTypeEnum;
+  dateRange?: {
+  start?: number;
+  end?: number;
+};
+  tieredDiscount?: {
+  rules: Array<{
+  amount: number;
+}>;
+};
+  translations?: Array<{
+  locale: string;
+  title?: string;
+}>;
+  isFreeShipping?: boolean;
+  hasCoupon: boolean;
+  deleted: boolean;
+}>;
+  hasNext: boolean;
+  limit: number;
+  page: number;
+}
+
+export interface ListCampaignQuery {
+  listCampaign: ListCampaignQueryData;
+}
+
+export type CreateStorefrontJSScriptMutationVariables = {
+  input: CreateStorefrontJSScriptInput;
+}
+
+export type CreateStorefrontJSScriptMutationData = {
+  id: string;
+  name: string;
+  isActive: boolean;
+  storefrontId: string;
+}
+
+export interface CreateStorefrontJSScriptMutation {
+  createStorefrontJSScript: CreateStorefrontJSScriptMutationData;
+}
+
+export type UpdateStorefrontJSScriptMutationVariables = {
+  input: UpdateStorefrontJSScriptInput;
+}
+
+export type UpdateStorefrontJSScriptMutationData = {
+  id: string;
+  name: string;
+  isActive: boolean;
+  storefrontId: string;
+}
+
+export interface UpdateStorefrontJSScriptMutation {
+  updateStorefrontJSScript: UpdateStorefrontJSScriptMutationData;
+}
+
+export type DeleteStorefrontJSScriptMutationVariables = {}
+
+export type DeleteStorefrontJSScriptMutationData = boolean
+
+export interface DeleteStorefrontJSScriptMutation {
+  deleteStorefrontJSScript: DeleteStorefrontJSScriptMutationData;
+}
+
 export class GeneratedQueries {
   client: BaseGraphQLAPIClient<any>;
 
@@ -283,6 +359,49 @@ export class GeneratedQueries {
     return this.client.query<Partial<GetAuthorizedAppQuery>>({ query });
   }
 
+  async getSalesChannel(): Promise<APIResult<Partial<GetSalesChannelQuery>>> {
+    const query = `
+  query getSalesChannel {
+    getSalesChannel {
+      id
+      name
+      type
+    }
+  }
+`;
+    return this.client.query<Partial<GetSalesChannelQuery>>({ query });
+  }
+
+  async listStorefront(): Promise<APIResult<Partial<ListStorefrontQuery>>> {
+    const query = `
+  query listStorefront {
+    listStorefront {
+      id
+      name
+      type
+      salesChannelId
+      domains {
+        name
+      }
+    }
+  }
+`;
+    return this.client.query<Partial<ListStorefrontQuery>>({ query });
+  }
+
+  async listSalesChannel(): Promise<APIResult<Partial<ListSalesChannelQuery>>> {
+    const query = `
+  query listSalesChannel {
+    listSalesChannel {
+      id
+      name
+      type
+    }
+  }
+`;
+    return this.client.query<Partial<ListSalesChannelQuery>>({ query });
+  }
+
   async listProductBrand(variables: ListProductBrandQueryVariables): Promise<APIResult<Partial<ListProductBrandQuery>>> {
     const query = `
   query listProductBrand($search: String) {
@@ -297,78 +416,6 @@ export class GeneratedQueries {
   }
 `;
     return this.client.query<Partial<ListProductBrandQuery>>({ query, variables });
-  }
-
-  async listOrder(variables: ListOrderQueryVariables): Promise<APIResult<Partial<ListOrderQuery>>> {
-    const query = `
-  query listOrder($id: StringFilterInput) {
-    listOrder(id: $id) {
-      data {
-        id
-        orderNumber
-        orderedAt
-        status
-        orderPaymentStatus
-        orderPackageStatus
-        totalFinalPrice
-        currencyCode
-        customer {
-          id
-          firstName
-          lastName
-          email
-          phone
-          fullName
-        }
-        billingAddress {
-          firstName
-          lastName
-          phone
-          addressLine1
-          addressLine2
-          city {
-            name
-          }
-          state {
-            name
-          }
-          country {
-            name
-          }
-          postalCode
-        }
-        shippingAddress {
-          firstName
-          lastName
-          phone
-          addressLine1
-          addressLine2
-          city {
-            name
-          }
-          state {
-            name
-          }
-          country {
-            name
-          }
-          postalCode
-        }
-        orderLineItems {
-          id
-          quantity
-          finalPrice
-          variant {
-            id
-            name
-            sku
-          }
-        }
-      }
-    }
-  }
-`;
-    return this.client.query<Partial<ListOrderQuery>>({ query, variables });
   }
 
   async listProduct(variables: ListProductQueryVariables): Promise<APIResult<Partial<ListProductQuery>>> {
@@ -484,13 +531,95 @@ export class GeneratedQueries {
 `;
     return this.client.query<Partial<ListCustomerQuery>>({ query, variables });
   }
+
+  async listCampaign(variables: ListCampaignQueryVariables): Promise<APIResult<Partial<ListCampaignQuery>>> {
+    const query = `
+  query listCampaign($pagination: PaginationInput, $includeDeleted: Boolean) {
+    listCampaign(pagination: $pagination, includeDeleted: $includeDeleted) {
+      count
+      data {
+        id
+        title
+        type
+        dateRange {
+          start
+          end
+        }
+        tieredDiscount {
+          rules {
+            amount
+          }
+        }
+        translations {
+          locale
+          title
+        }
+        isFreeShipping
+        hasCoupon
+        deleted
+      }
+      hasNext
+      limit
+      page
+    }
+  }
+`;
+    return this.client.query<Partial<ListCampaignQuery>>({ query, variables });
+  }
+}
+
+export class GeneratedMutations {
+  client: BaseGraphQLAPIClient<any>;
+
+  constructor(client: BaseGraphQLAPIClient<any>) {
+    this.client = client;
+  }
+
+  async createStorefrontJSScript(variables: CreateStorefrontJSScriptMutationVariables): Promise<APIResult<Partial<CreateStorefrontJSScriptMutation>>> {
+    const mutation = `
+  mutation createStorefrontJSScript($input: CreateStorefrontJSScriptInput!) {
+    createStorefrontJSScript(input: $input) {
+      id
+      name
+      isActive
+      storefrontId
+    }
+  }
+`;
+    return this.client.mutate<Partial<CreateStorefrontJSScriptMutation>>({ mutation, variables });
+  }
+
+  async updateStorefrontJSScript(variables: UpdateStorefrontJSScriptMutationVariables): Promise<APIResult<Partial<UpdateStorefrontJSScriptMutation>>> {
+    const mutation = `
+  mutation updateStorefrontJSScript($input: UpdateStorefrontJSScriptInput!) {
+    updateStorefrontJSScript(input: $input) {
+      id
+      name
+      isActive
+      storefrontId
+    }
+  }
+`;
+    return this.client.mutate<Partial<UpdateStorefrontJSScriptMutation>>({ mutation, variables });
+  }
+
+  async deleteStorefrontJSScript(): Promise<APIResult<Partial<DeleteStorefrontJSScriptMutation>>> {
+    const mutation = `
+  mutation deleteStorefrontJSScript {
+    deleteStorefrontJSScript
+  }
+`;
+    return this.client.mutate<Partial<DeleteStorefrontJSScriptMutation>>({ mutation });
+  }
 }
 
 export class ikasAdminGraphQLAPIClient<TokenData> extends BaseGraphQLAPIClient<TokenData> {
   queries: GeneratedQueries;
+  mutations: GeneratedMutations;
 
   constructor(options: BaseGraphQLAPIClientOptions<TokenData>) {
     super(options);
     this.queries = new GeneratedQueries(this);
+    this.mutations = new GeneratedMutations(this);
   }
 }

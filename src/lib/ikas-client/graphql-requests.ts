@@ -19,6 +19,40 @@ export const GET_AUTHORIZED_APP = gql`
   }
 `;
 
+export const GET_SALES_CHANNEL = gql`
+  query getSalesChannel {
+    getSalesChannel {
+      id
+      name
+      type
+    }
+  }
+`;
+
+export const LIST_STOREFRONT = gql`
+  query listStorefront {
+    listStorefront {
+      id
+      name
+      type
+      salesChannelId
+      domains {
+        name
+      }
+    }
+  }
+`;
+
+export const LIST_SALES_CHANNEL = gql`
+  query listSalesChannel {
+    listSalesChannel {
+      id
+      name
+      type
+    }
+  }
+`;
+
 export const LIST_PRODUCT_BRAND = gql`
   query listProductBrand($search: String) {
     listProductBrand(search: $search) {
@@ -27,75 +61,6 @@ export const LIST_PRODUCT_BRAND = gql`
       description
       metaData {
         slug
-      }
-    }
-  }
-`;
-
-export const LIST_ORDER = gql`
-  query listOrder($id: StringFilterInput) {
-    listOrder(id: $id) {
-      data {
-        id
-        orderNumber
-        orderedAt
-        status
-        orderPaymentStatus
-        orderPackageStatus
-        totalFinalPrice
-        currencyCode
-        customer {
-          id
-          firstName
-          lastName
-          email
-          phone
-          fullName
-        }
-        billingAddress {
-          firstName
-          lastName
-          phone
-          addressLine1
-          addressLine2
-          city {
-            name
-          }
-          state {
-            name
-          }
-          country {
-            name
-          }
-          postalCode
-        }
-        shippingAddress {
-          firstName
-          lastName
-          phone
-          addressLine1
-          addressLine2
-          city {
-            name
-          }
-          state {
-            name
-          }
-          country {
-            name
-          }
-          postalCode
-        }
-        orderLineItems {
-          id
-          quantity
-          finalPrice
-          variant {
-            id
-            name
-            sku
-          }
-        }
       }
     }
   }
@@ -210,46 +175,61 @@ export const LIST_CUSTOMER = gql`
 `;
 
 export const LIST_CAMPAIGN = gql`
-  query listCampaign($pagination: PaginationInput, $dateRangeIsActive: CampaignDateRangeIsActiveFilterInput, $includeDeleted: Boolean) {
-    listCampaign(pagination: $pagination, dateRangeIsActive: $dateRangeIsActive, includeDeleted: $includeDeleted) {
+  query listCampaign($pagination: PaginationInput, $includeDeleted: Boolean) {
+    listCampaign(pagination: $pagination, includeDeleted: $includeDeleted) {
       count
       data {
         id
         title
         type
         dateRange {
-          startDate
-          endDate
-        }
-        fixedDiscount {
-          discountType
-          discountValue
+          start
+          end
         }
         tieredDiscount {
           rules {
             amount
           }
         }
-        filter {
-          type
-          idList
-        }
         translations {
           locale
           title
-          description
         }
         isFreeShipping
-        canCombineWithOtherCampaigns
         hasCoupon
-        includeDiscountedProducts
-        createdAt
-        updatedAt
         deleted
       }
       hasNext
       limit
       page
     }
+  }
+`;
+
+export const CREATE_STOREFRONT_JS_SCRIPT = gql`
+  mutation createStorefrontJSScript($input: CreateStorefrontJSScriptInput!) {
+    createStorefrontJSScript(input: $input) {
+      id
+      name
+      isActive
+      storefrontId
+    }
+  }
+`;
+
+export const UPDATE_STOREFRONT_JS_SCRIPT = gql`
+  mutation updateStorefrontJSScript($input: UpdateStorefrontJSScriptInput!) {
+    updateStorefrontJSScript(input: $input) {
+      id
+      name
+      isActive
+      storefrontId
+    }
+  }
+`;
+
+export const DELETE_STOREFRONT_JS_SCRIPT = gql`
+  mutation deleteStorefrontJSScript {
+    deleteStorefrontJSScript
   }
 `;

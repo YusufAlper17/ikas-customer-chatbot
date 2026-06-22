@@ -24,27 +24,15 @@ export function getIkasImageUrl(imageId?: string, fileName?: string, merchantId?
     // İkas CDN base URL
     const baseUrl = 'https://cdn.myikas.com';
     
-    // Debug: Gelen değerleri logla
-    console.log(`🖼️ [IMAGE] getIkasImageUrl çağrıldı:`, {
-      imageId,
-      fileName,
-      merchantId,
-    });
-    
     // Merchant ID ile doğru formatı kullan
     if (merchantId) {
       // fileName varsa, tam path kullan
       if (fileName && fileName !== 'null' && fileName.trim().length > 0 && !fileName.includes('undefined')) {
-        const url = `${baseUrl}/images/${merchantId}/${imageId}/${fileName}`;
-        console.log(`🔗 [IMAGE] URL oluşturuldu (merchantId + fileName): ${url}`);
-        return url;
+        return `${baseUrl}/images/${merchantId}/${imageId}/${fileName}`;
       }
       
       // fileName yoksa, varsayılan olarak image_360.webp kullan (küçük boyut, hızlı yükleme)
-      // İhtiyaca göre image_540.webp veya image_1080.webp de kullanılabilir
-      const url = `${baseUrl}/images/${merchantId}/${imageId}/image_360.webp`;
-      console.log(`🔗 [IMAGE] URL oluşturuldu (merchantId, varsayılan image_360.webp): ${url}`);
-      return url;
+      return `${baseUrl}/images/${merchantId}/${imageId}/image_360.webp`;
     }
     
     // Merchant ID yoksa, uyarı ver ve undefined döndür

@@ -1,9 +1,9 @@
 import axios from 'axios';
 import { GetMerchantApiResponse } from '../app/api/ikas/get-merchant/route';
-import { GetOrderApiResponse } from '../app/api/ikas/get-order/route';
+import { InstallationStatusResponse } from '../app/api/ikas/installation-status/route';
 import { ApiResponseType } from '../globals/constants';
 
-export async function makePostRequest<T>({ url, data, token }: { url: string; data?: any; token?: string }) {
+export async function makePostRequest<T>({ url, data, token }: { url: string; data?: unknown; token?: string }) {
   return axios.post<ApiResponseType<T>>(url, data, {
     headers: token
       ? {
@@ -13,7 +13,7 @@ export async function makePostRequest<T>({ url, data, token }: { url: string; da
   });
 }
 
-export async function makeGetRequest<T>({ url, data, token }: { url: string; data?: any; token?: string }) {
+export async function makeGetRequest<T>({ url, data, token }: { url: string; data?: unknown; token?: string }) {
   return axios.get<ApiResponseType<T>>(url, {
     params: data,
     headers: token
@@ -24,10 +24,14 @@ export async function makeGetRequest<T>({ url, data, token }: { url: string; dat
   });
 }
 
-// API requests object - frontend-backend bridge
 export const ApiRequests = {
   ikas: {
     getMerchant: (token: string) => makeGetRequest<GetMerchantApiResponse>({ url: '/api/ikas/get-merchant', token }),
-    getOrder: (token: string, orderId: string) => makeGetRequest<GetOrderApiResponse>({ url: '/api/ikas/get-order', token, data: { orderId } }),
+    getInstallationStatus: (token: string) =>
+      makeGetRequest<InstallationStatusResponse>({ url: '/api/ikas/installation-status', token }),
+    completeOnboarding: (token: string) =>
+      makePostRequest<{ success: boolean }>({ url: '/api/ikas/complete-onboarding', token }),
+    reinstallWidget: (token: string) =>
+      makePostRequest<{ success: boolean; storefrontScriptId?: string }>({ url: '/api/ikas/reinstall-widget', token }),
   },
 };

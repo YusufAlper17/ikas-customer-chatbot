@@ -1,9 +1,16 @@
 import { z } from 'zod';
-import { print } from 'graphql';
 import { getIkas } from '@/helpers/api-helpers';
 import { AuthToken } from '@/models/auth-token';
 import { getIkasImageUrl } from './image-helpers';
-import { LIST_CAMPAIGN } from '@/lib/ikas-client/graphql-requests';
+import {
+  ClientAction,
+  PageContext,
+  createAddToCartAction,
+  createOpenCartAction,
+  createOpenCheckoutAction,
+  createOpenProductAction,
+  createOpenSearchAction,
+} from '@/lib/storefront/client-actions';
 
 export const searchProductsTool = {
   name: 'search_products',
@@ -57,7 +64,6 @@ export async function executeShowProductCards(
   productIds: string[]
 ): Promise<ToolCallResult> {
   try {
-    console.log(`🎴 [TOOL] executeShowProductCards başlatıldı. Ürün ID'leri:`, productIds);
     
     const ikasClient = getIkas(authToken);
     
@@ -67,7 +73,6 @@ export async function executeShowProductCards(
       const merchantResponse = await ikasClient.queries.getMerchant();
       if (merchantResponse.isSuccess && merchantResponse.data?.getMerchant?.id) {
         merchantId = merchantResponse.data.getMerchant.id;
-        console.log(`🏪 [TOOL] Merchant ID alındı:`, merchantId);
       }
     } catch (error) {
       console.warn('⚠️ [TOOL] Merchant bilgisi alınamadı:', error);
@@ -78,15 +83,9 @@ export async function executeShowProductCards(
       pagination: { limit: 10, page: 1 },
     });
 
-    console.log(`📊 [TOOL] GraphQL response:`, {
-      isSuccess: response.isSuccess,
-      hasData: !!response.data?.listProduct?.data,
-      productCount: response.data?.listProduct?.data?.length,
-    });
 
     if (response.isSuccess && response.data?.listProduct?.data) {
       const products = response.data.listProduct.data;
-      console.log(`✅ [TOOL] ${products.length} ürün bulundu, mapping yapılıyor...`);
       
       // Önce benzersiz ürünleri filtrele - Aynı ürün adına sahip olanları grupla
       const uniqueProducts = new Map<string, typeof products[0]>();
@@ -107,10 +106,8 @@ export async function executeShowProductCards(
       }
       
       const uniqueProductsArray = Array.from(uniqueProducts.values());
-      console.log(`🔄 [TOOL] Benzersiz ürün sayısı: ${uniqueProductsArray.length} / ${products.length}`);
       
       const mappedProducts = uniqueProductsArray.map((p, index) => {
-        console.log(`🔄 [TOOL] Ürün mapping [${index}]: ${p.id} - ${p.name}`);
         
         const firstVariant = p.variants?.find((v) => v.isActive) || p.variants?.[0];
         if (!firstVariant) {
@@ -123,20 +120,11 @@ export async function executeShowProductCards(
         
         // Debug: Gerçek imageId ve fileName değerlerini logla
         if (mainImage) {
-          console.log(`🖼️ [TOOL] Ürün ${p.id} - ${p.name} görsel bilgileri:`, {
-            imageId: mainImage.imageId,
-            fileName: mainImage.fileName,
-            isMain: mainImage.isMain,
-            order: mainImage.order,
-            isVideo: mainImage.isVideo,
-            merchantId: merchantId,
-          });
         }
         
         const imageUrl = getIkasImageUrl(mainImage?.imageId, mainImage?.fileName, merchantId);
         
         if (imageUrl) {
-          console.log(`🔗 [TOOL] Oluşturulan görsel URL: ${imageUrl}`);
         }
         const sellPrice = mainPrice?.sellPrice || 0;
         const discountPrice = mainPrice?.discountPrice;
@@ -181,21 +169,12 @@ export async function executeShowProductCards(
           variants: mappedVariants.length > 0 ? mappedVariants : undefined,
         };
         
-        console.log(`✅ [TOOL] Ürün mapped [${index}]:`, {
-          id: mapped.id,
-          name: mapped.name,
-          price: mapped.price,
-          hasImage: !!mapped.imageUrl,
-          imageUrl: mapped.imageUrl,
-        });
         
         return mapped;
       }).filter((p): p is NonNullable<typeof p> => p !== null);
       
-      console.log(`📦 [TOOL] Mapping tamamlandı: ${mappedProducts.length} geçerli ürün`);
 
       // Model'in anlayabileceği detaylı format
-      console.log(`📝 [TOOL] Product summary oluşturuluyor...`);
       
       const productSummary = mappedProducts.map((p, index) => {
         const discountPercent = p.originalPrice && p.originalPrice > p.price 
@@ -225,15 +204,7 @@ export async function executeShowProductCards(
         data: mappedProducts,
       };
 
-      console.log(`✅ [TOOL] executeShowProductCards tamamlandı:`, {
-        toolName: toolResult.toolName,
-        uiType: toolResult.uiType,
-        hasData: !!toolResult.data,
-        dataLength: toolResult.data?.length,
-        productCount: toolResult.result.productCount,
-      });
 
-      console.log(`📦 [TOOL] Return edilen data sample:`, toolResult.data[0]);
 
       return toolResult;
     }
@@ -270,17 +241,18 @@ export const getCustomerContextTool = {
 
 export const manageCartTool = {
   name: 'manage_cart',
-  description: 'Sepet içeriğini görüntüleme işlemi. Kullanıcı sepetini görmek istediğinde kullanılır. Sepete ekleme işlemleri kullanıcı tarafından ürün kartları üzerinden yapılır.',
+  description: 'Müşteriyi sepet sayfasına yönlendirir.',
   parameters: z.object({
-    action: z.enum(['view']).describe('Sadece sepet görüntüleme işlemi desteklenir'),
+    action: z.enum(['view']).describe('Sepet görüntüleme'),
   }),
 };
 
 export type ToolCallResult = {
   toolName: string;
-  result: any;
+  result: unknown;
   uiType?: 'product_cards' | 'campaign_cards' | 'text';
-  data?: any;
+  data?: unknown;
+  clientActions?: ClientAction[];
 };
 
 export const getStoreContextTool = {
@@ -323,7 +295,6 @@ export async function executeSearchProducts(
   limit: number = 100
 ): Promise<ToolCallResult> {
   try {
-    console.log(`🔍 [TOOL] executeSearchProducts başlatıldı:`, { query, limit });
     
     const ikasClient = getIkas(authToken);
     
@@ -333,7 +304,6 @@ export async function executeSearchProducts(
       const merchantResponse = await ikasClient.queries.getMerchant();
       if (merchantResponse.isSuccess && merchantResponse.data?.getMerchant?.id) {
         merchantId = merchantResponse.data.getMerchant.id;
-        console.log(`🏪 [TOOL] Merchant ID alındı:`, merchantId);
       }
     } catch (error) {
       console.warn('⚠️ [TOOL] Merchant bilgisi alınamadı:', error);
@@ -344,7 +314,6 @@ export async function executeSearchProducts(
     
     // 1. Normal Arama
     try {
-      console.log(`🌐 [TOOL] GraphQL query yapılıyor (query: "${query}")...`);
       const response = await ikasClient.queries.listProduct({
         search: query || undefined, 
         pagination: {
@@ -355,7 +324,6 @@ export async function executeSearchProducts(
       
       if (response.isSuccess && response.data?.listProduct?.data) {
         products = response.data.listProduct.data;
-        console.log(`✅ [TOOL] Normal aramada ${products.length} ürün bulundu.`);
       }
     } catch (gqlError: any) {
       console.error('❌ [TOOL] GraphQL query error:', gqlError);
@@ -363,12 +331,10 @@ export async function executeSearchProducts(
 
     // 2. Fallback Arama Kaldırıldı (Kullanıcı alakasız ürün istemiyor)
     if (products.length === 0) {
-      console.log(`⚠️ [TOOL] "${query}" için ürün bulunamadı.`);
     }
 
     // 3. Mapping ve Sonuç Hazırlama
     if (products.length > 0) {
-      console.log(`✅ [TOOL] Toplam ${products.length} ürün işleniyor...`);
       
       // Önce benzersiz ürünleri filtrele - Aynı ürün adına sahip olanları grupla
       const uniqueProducts = new Map<string, typeof products[0]>();
@@ -389,37 +355,27 @@ export async function executeSearchProducts(
       }
       
       const uniqueProductsArray = Array.from(uniqueProducts.values());
-      console.log(`🔄 [TOOL] Benzersiz ürün sayısı: ${uniqueProductsArray.length} / ${products.length}`);
       
       const mappedProducts = uniqueProductsArray
         .slice(0, limit)
         .map((p) => {
-          const firstVariant = p.variants?.find((v) => v.isActive) || p.variants?.[0];
+          const firstVariant = p.variants?.find((v: { isActive?: boolean }) => v.isActive) || p.variants?.[0];
           if (!firstVariant) return null;
 
-          const mainImage = firstVariant.images?.find((img) => img.isMain) || firstVariant.images?.[0];
-          const mainPrice = firstVariant.prices?.find((price) => price.sellPrice) || firstVariant.prices?.[0];
+          const mainImage = firstVariant.images?.find((img: { isMain?: boolean }) => img.isMain) || firstVariant.images?.[0];
+          const mainPrice = firstVariant.prices?.find((price: { sellPrice?: number }) => price.sellPrice) || firstVariant.prices?.[0];
           
           // Debug: Gerçek imageId ve fileName değerlerini logla
           if (mainImage) {
-            console.log(`🖼️ [TOOL] Ürün ${p.id} - ${p.name} görsel bilgileri:`, {
-              imageId: mainImage.imageId,
-              fileName: mainImage.fileName,
-              isMain: mainImage.isMain,
-              order: mainImage.order,
-              isVideo: mainImage.isVideo,
-              merchantId: merchantId,
-            });
           }
           
           // İkas görsel URL'ini oluştur
           const imageUrl = getIkasImageUrl(mainImage?.imageId, mainImage?.fileName, merchantId);
           
           if (imageUrl) {
-            console.log(`🔗 [TOOL] Oluşturulan görsel URL: ${imageUrl}`);
           }
 
-          const stockCount = firstVariant.stocks?.reduce((sum, stock) => sum + stock.stockCount, 0) || 0;
+          const stockCount = firstVariant.stocks?.reduce((sum: number, stock: { stockCount: number }) => sum + stock.stockCount, 0) || 0;
 
           const sellPrice = mainPrice?.sellPrice || 0;
           const discountPrice = mainPrice?.discountPrice;
@@ -428,15 +384,21 @@ export async function executeSearchProducts(
 
           // Tüm variant'ları map et
           const mappedVariants = (p.variants || [])
-            .filter((v) => v.isActive !== false)
-            .map((variant) => {
-              const variantPrice = variant.prices?.find((price) => price.sellPrice) || variant.prices?.[0];
+            .filter((v: { isActive?: boolean }) => v.isActive !== false)
+            .map((variant: {
+              id: string;
+              sku?: string;
+              prices?: Array<{ sellPrice?: number; discountPrice?: number }>;
+              stocks?: Array<{ stockCount: number }>;
+              attributes?: unknown[];
+            }) => {
+              const variantPrice = variant.prices?.find((price: { sellPrice?: number }) => price.sellPrice) || variant.prices?.[0];
               const variantSellPrice = variantPrice?.sellPrice || 0;
               const variantDiscountPrice = variantPrice?.discountPrice;
               const variantFinalPrice = variantDiscountPrice && variantDiscountPrice < variantSellPrice 
                 ? variantDiscountPrice 
                 : variantSellPrice;
-              const variantStockCount = variant.stocks?.reduce((sum, stock) => sum + stock.stockCount, 0) || 0;
+              const variantStockCount = variant.stocks?.reduce((sum: number, stock: { stockCount: number }) => sum + stock.stockCount, 0) || 0;
               
               return {
                 id: variant.id,
@@ -473,7 +435,6 @@ export async function executeSearchProducts(
         .filter((p): p is NonNullable<typeof p> => p !== null);
 
       // Model'in anlayabileceği detaylı format
-      console.log(`📝 [TOOL] Summary oluşturuluyor...`);
       
       const lowStockProducts = mappedProducts.filter(p => (p.stockQuantity || 0) > 0 && (p.stockQuantity || 0) < 10);
       const discountedProducts = mappedProducts.filter(p => p.discountPrice && p.originalPrice && p.originalPrice > p.price);
@@ -514,12 +475,6 @@ export async function executeSearchProducts(
         data: mappedProducts,
       };
 
-      console.log(`✅ [TOOL] executeSearchProducts tamamlandı:`, {
-        productCount: toolResult.result.count,
-        hasData: !!toolResult.data,
-        dataLength: toolResult.data?.length,
-        isFallback,
-      });
 
       return toolResult;
     }
@@ -550,7 +505,6 @@ export async function executeSearchProducts(
 
 export async function executeGetCampaigns(authToken: AuthToken): Promise<ToolCallResult> {
   try {
-    console.log('🎉 [TOOL] İkas Admin Panel kampanyaları çekiliyor...');
     
     const ikasClient = getIkas(authToken);
     
@@ -560,7 +514,6 @@ export async function executeGetCampaigns(authToken: AuthToken): Promise<ToolCal
       const merchantResponse = await ikasClient.queries.getMerchant();
       if (merchantResponse.isSuccess && merchantResponse.data?.getMerchant?.id) {
         merchantId = merchantResponse.data.getMerchant.id;
-        console.log(`🏪 [TOOL] Merchant ID alındı:`, merchantId);
       }
     } catch (error) {
       console.warn('⚠️ [TOOL] Merchant bilgisi alınamadı:', error);
@@ -568,25 +521,14 @@ export async function executeGetCampaigns(authToken: AuthToken): Promise<ToolCal
     
     // GraphQL'den kampanyaları çek - Sadece aktif olanları getir
     try {
-      // listCampaign generated metodunda yok, direkt client.query kullan
-      const campaignResponse = await ikasClient.queries.client.query({
-        query: print(LIST_CAMPAIGN),
-        variables: {
-          pagination: {
-            limit: 50,
-            page: 1,
-          },
-          // dateRangeIsActive filtresini kaldırdık, tüm kampanyaları getirip sonra filtreleyeceğiz
-          includeDeleted: false,
+      const campaignResponse = await ikasClient.queries.listCampaign({
+        pagination: {
+          limit: 50,
+          page: 1,
         },
+        includeDeleted: false,
       });
       
-      console.log('📊 [TOOL] Campaign response:', {
-        isSuccess: campaignResponse.isSuccess,
-        hasData: !!campaignResponse.data?.listCampaign?.data,
-        dataLength: campaignResponse.data?.listCampaign?.data?.length,
-        error: campaignResponse.error,
-      });
       
       if (campaignResponse.isSuccess && campaignResponse.data?.listCampaign?.data) {
         // Silinmemiş ve aktif tarih aralığında olan kampanyaları filtrele
@@ -596,8 +538,8 @@ export async function executeGetCampaigns(authToken: AuthToken): Promise<ToolCal
           
           // Tarih kontrolü
           if (c.dateRange) {
-            const startDate = c.dateRange.startDate;
-            const endDate = c.dateRange.endDate;
+            const startDate = c.dateRange.start;
+            const endDate = c.dateRange.end;
             
             if (startDate && now < startDate) return false; // Henüz başlamamış
             if (endDate && now > endDate) return false; // Bitiş tarihi geçmiş
@@ -606,7 +548,6 @@ export async function executeGetCampaigns(authToken: AuthToken): Promise<ToolCal
           return true;
         });
         
-        console.log(`✅ [TOOL] ${campaigns.length} aktif kampanya bulundu.`);
         
         if (campaigns.length > 0) {
           // Her kampanya için ürünleri getir ve kampanya kartları oluştur
@@ -617,24 +558,20 @@ export async function executeGetCampaigns(authToken: AuthToken): Promise<ToolCal
             // Türkçe çeviriyi bul
             const trTranslation = campaign.translations?.find((t: any) => t.locale === 'tr') || campaign.translations?.[0];
             const campaignTitle = trTranslation?.title || campaign.title || 'Kampanya';
-            const campaignDescription = trTranslation?.description || '';
+            const campaignDescription = '';
             
             // İndirim bilgisini al
             let discountType = 'PERCENTAGE';
             let discountValue = 0;
             
-            if (campaign.fixedDiscount) {
-              discountType = campaign.fixedDiscount.discountType || 'PERCENTAGE';
-              discountValue = campaign.fixedDiscount.discountValue || 0;
-            } else if (campaign.tieredDiscount?.rules && campaign.tieredDiscount.rules.length > 0) {
-              // Tiered discount varsa ilk kuralı kullan
+            if (campaign.tieredDiscount?.rules && campaign.tieredDiscount.rules.length > 0) {
               discountType = 'PERCENTAGE';
               discountValue = campaign.tieredDiscount.rules[0].amount || 0;
             }
             
             // Tarih bilgilerini al
-            const startDate = campaign.dateRange?.startDate;
-            const endDate = campaign.dateRange?.endDate;
+            const startDate = campaign.dateRange?.start;
+            const endDate = campaign.dateRange?.end;
             
             // Kampanya tipini kontrol et
             const campaignType = campaign.type;
@@ -654,139 +591,6 @@ export async function executeGetCampaigns(authToken: AuthToken): Promise<ToolCal
             };
             
             campaignCards.push(campaignCard);
-            
-            // Kampanya tipine göre ürün çekme stratejisi
-            // FIXED_AMOUNT ve FREE_SHIPPING gibi genel kampanyalarda ürün listesi gösterme
-            const shouldFetchProducts = campaignType === 'RATIO' || campaignType === 'BUY_X_THEN_GET_Y';
-            
-            // Kampanya filtrelerini kullanarak ürünleri çek (sadece ürüne özgü kampanyalarda)
-            if (shouldFetchProducts && campaign.filter) {
-              const filterType = campaign.filter.type;
-              const idList = campaign.filter.idList || [];
-              
-              console.log(`🔍 [TOOL] Kampanya "${campaignTitle}" için filtre:`, { filterType, idList });
-              
-              try {
-                // Filter tipine göre ürünleri çek
-                if (filterType === 'PRODUCT' && idList.length > 0) {
-                  // Direkt ürün ID'leri ile ürünleri çek
-                  const productResponse = await ikasClient.queries.listProduct({
-                    id: { in: idList },
-                    pagination: { limit: 20, page: 1 },
-                  });
-                  
-                  if (productResponse.isSuccess && productResponse.data?.listProduct?.data) {
-                    const products = productResponse.data.listProduct.data;
-                    
-                    for (const p of products) {
-                      const firstVariant = p.variants?.find((v: any) => v.isActive) || p.variants?.[0];
-                      if (!firstVariant) continue;
-                      
-                      const mainImage = firstVariant.images?.find((img: any) => img.isMain) || firstVariant.images?.[0];
-                      const mainPrice = firstVariant.prices?.find((price: any) => price.sellPrice) || firstVariant.prices?.[0];
-                      
-                      const imageUrl = getIkasImageUrl(mainImage?.imageId, mainImage?.fileName, merchantId);
-                      const sellPrice = mainPrice?.sellPrice || 0;
-                      const discountPrice = mainPrice?.discountPrice;
-                      const finalPrice = discountPrice && discountPrice < sellPrice ? discountPrice : sellPrice;
-                      
-                      campaignProducts.push({
-                        id: p.id,
-                        name: p.name || 'İsimsiz Ürün',
-                        imageUrl,
-                        price: finalPrice,
-                        originalPrice: sellPrice,
-                        discountPrice: discountPrice,
-                        currencyCode: mainPrice?.currencyCode || 'TL',
-                        currencySymbol: mainPrice?.currencySymbol || '₺',
-                        variantId: firstVariant.id,
-                        sku: firstVariant.sku,
-                        slug: p.metaData?.slug,
-                        brandName: p.brand?.name,
-                      });
-                    }
-                  }
-                } else if (filterType === 'CATEGORY' && idList.length > 0) {
-                  // Kategori ID'leri ile ürünleri çek
-                  const productResponse = await ikasClient.queries.listProduct({
-                    categoryId: { in: idList },
-                    pagination: { limit: 20, page: 1 },
-                  });
-                  
-                  if (productResponse.isSuccess && productResponse.data?.listProduct?.data) {
-                    const products = productResponse.data.listProduct.data;
-                    
-                    for (const p of products) {
-                      const firstVariant = p.variants?.find((v: any) => v.isActive) || p.variants?.[0];
-                      if (!firstVariant) continue;
-                      
-                      const mainImage = firstVariant.images?.find((img: any) => img.isMain) || firstVariant.images?.[0];
-                      const mainPrice = firstVariant.prices?.find((price: any) => price.sellPrice) || firstVariant.prices?.[0];
-                      
-                      const imageUrl = getIkasImageUrl(mainImage?.imageId, mainImage?.fileName, merchantId);
-                      const sellPrice = mainPrice?.sellPrice || 0;
-                      const discountPrice = mainPrice?.discountPrice;
-                      const finalPrice = discountPrice && discountPrice < sellPrice ? discountPrice : sellPrice;
-                      
-                      campaignProducts.push({
-                        id: p.id,
-                        name: p.name || 'İsimsiz Ürün',
-                        imageUrl,
-                        price: finalPrice,
-                        originalPrice: sellPrice,
-                        discountPrice: discountPrice,
-                        currencyCode: mainPrice?.currencyCode || 'TL',
-                        currencySymbol: mainPrice?.currencySymbol || '₺',
-                        variantId: firstVariant.id,
-                        sku: firstVariant.sku,
-                        slug: p.metaData?.slug,
-                        brandName: p.brand?.name,
-                      });
-                    }
-                  }
-                } else if (filterType === 'PRODUCT_BRAND' && idList.length > 0) {
-                  // Marka ID'leri ile ürünleri çek
-                  const productResponse = await ikasClient.queries.listProduct({
-                    brandId: { in: idList },
-                    pagination: { limit: 20, page: 1 },
-                  });
-                  
-                  if (productResponse.isSuccess && productResponse.data?.listProduct?.data) {
-                    const products = productResponse.data.listProduct.data;
-                    
-                    for (const p of products) {
-                      const firstVariant = p.variants?.find((v: any) => v.isActive) || p.variants?.[0];
-                      if (!firstVariant) continue;
-                      
-                      const mainImage = firstVariant.images?.find((img: any) => img.isMain) || firstVariant.images?.[0];
-                      const mainPrice = firstVariant.prices?.find((price: any) => price.sellPrice) || firstVariant.prices?.[0];
-                      
-                      const imageUrl = getIkasImageUrl(mainImage?.imageId, mainImage?.fileName, merchantId);
-                      const sellPrice = mainPrice?.sellPrice || 0;
-                      const discountPrice = mainPrice?.discountPrice;
-                      const finalPrice = discountPrice && discountPrice < sellPrice ? discountPrice : sellPrice;
-                      
-                      campaignProducts.push({
-                        id: p.id,
-                        name: p.name || 'İsimsiz Ürün',
-                        imageUrl,
-                        price: finalPrice,
-                        originalPrice: sellPrice,
-                        discountPrice: discountPrice,
-                        currencyCode: mainPrice?.currencyCode || 'TL',
-                        currencySymbol: mainPrice?.currencySymbol || '₺',
-                        variantId: firstVariant.id,
-                        sku: firstVariant.sku,
-                        slug: p.metaData?.slug,
-                        brandName: p.brand?.name,
-                      });
-                    }
-                  }
-                }
-              } catch (error) {
-                console.error(`❌ [TOOL] Kampanya "${campaignTitle}" ürünleri çekilirken hata:`, error);
-              }
-            }
           }
           
           // Mesaj oluştur - Kısa ve öz olmalı
@@ -1051,22 +855,108 @@ export async function executeGetCustomerContext(
   }
 }
 
-export async function executeManageCart(action: 'view'): Promise<ToolCallResult> {
-  try {
-    return {
-      toolName: 'manage_cart',
-      result: {
-        message: 'Sepet bilgileri tarayıcıda saklanıyor. Sepetinizi görmek için lütfen ürün kartlarındaki "Sepete Ekle" butonunu kullanarak ürün ekleyin.',
-        note: 'Sepet işlemleri client-side yönetiliyor',
-      },
-      uiType: 'text',
-    };
-  } catch (error) {
-    console.error('Error managing cart:', error);
-    return {
-      toolName: 'manage_cart',
-      result: { error: 'Sepet işlemi sırasında bir hata oluştu' },
-      uiType: 'text',
-    };
+export async function executeManageCart(storeName: string): Promise<ToolCallResult> {
+  return {
+    toolName: 'manage_cart',
+    result: { message: 'Sepet sayfasına yönlendiriliyorsunuz.' },
+    uiType: 'text',
+    clientActions: [createOpenCartAction(storeName)],
+  };
+}
+
+export const navigateStorefrontTool = {
+  name: 'navigate_storefront',
+  description:
+    'Müşteriyi vitrinde yönlendirir. Arama, ürün sayfası veya genel sayfa gezintisi için kullan. Ürün arama sonrası müşteriyi sonuçları görmesi için arama sayfasına götür.',
+  parameters: z.object({
+    action: z.enum(['openSearch', 'openProduct', 'openCart', 'openCheckout']),
+    query: z.string().optional().describe('Arama sorgusu (openSearch için)'),
+    slug: z.string().optional().describe('Ürün slug (openProduct için)'),
+  }),
+};
+
+export async function executeNavigateStorefront(
+  storeName: string,
+  action: 'openSearch' | 'openProduct' | 'openCart' | 'openCheckout',
+  query?: string,
+  slug?: string,
+): Promise<ToolCallResult> {
+  let clientAction: ClientAction;
+  switch (action) {
+    case 'openSearch':
+      clientAction = createOpenSearchAction(storeName, query || '');
+      break;
+    case 'openProduct':
+      clientAction = createOpenProductAction(storeName, slug || '');
+      break;
+    case 'openCart':
+      clientAction = createOpenCartAction(storeName);
+      break;
+    case 'openCheckout':
+      clientAction = createOpenCheckoutAction(storeName);
+      break;
+    default:
+      clientAction = createOpenCartAction(storeName);
   }
+
+  return {
+    toolName: 'navigate_storefront',
+    result: { message: 'Müşteri yönlendiriliyor.', action },
+    uiType: 'text',
+    clientActions: [clientAction],
+  };
+}
+
+export const openCheckoutTool = {
+  name: 'open_checkout',
+  description: 'Müşteriyi ödeme sayfasına yönlendirir. Ödeme yapmak istediğinde kullan.',
+  parameters: z.object({}),
+};
+
+export async function executeOpenCheckout(storeName: string): Promise<ToolCallResult> {
+  return {
+    toolName: 'open_checkout',
+    result: { message: 'Ödeme sayfasına yönlendiriliyorsunuz.' },
+    uiType: 'text',
+    clientActions: [createOpenCheckoutAction(storeName)],
+  };
+}
+
+export const addToStorefrontCartTool = {
+  name: 'add_to_storefront_cart',
+  description: 'Ürünü mağaza sepetine ekler. variantId ve quantity gerekir.',
+  parameters: z.object({
+    variantId: z.string().describe('Ürün varyant ID'),
+    quantity: z.number().default(1).describe('Adet'),
+    productSlug: z.string().optional().describe('Ürün slug (fallback için)'),
+  }),
+};
+
+export async function executeAddToStorefrontCart(
+  variantId: string,
+  quantity: number,
+  productSlug?: string,
+): Promise<ToolCallResult> {
+  return {
+    toolName: 'add_to_storefront_cart',
+    result: { message: `${quantity} adet ürün sepete ekleniyor.` },
+    uiType: 'text',
+    clientActions: [createAddToCartAction(variantId, quantity, productSlug)],
+  };
+}
+
+export const getPageContextTool = {
+  name: 'get_page_context',
+  description: 'Müşterinin bulunduğu sayfa bağlamını döner. Kişiselleştirilmiş öneriler için kullan.',
+  parameters: z.object({}),
+};
+
+export async function executeGetPageContext(pageContext?: PageContext): Promise<ToolCallResult> {
+  return {
+    toolName: 'get_page_context',
+    result: {
+      pageContext: pageContext || { note: 'Sayfa bağlamı henüz iletilmedi' },
+    },
+    uiType: 'text',
+  };
 }
